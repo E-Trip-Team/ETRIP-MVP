@@ -69,7 +69,8 @@ function etripMotorChegada(
     float $consumo,
     float $bateriaSaida,
     float $distanciaKm,
-    float $reservaDesejada
+    float $reservaDesejada,
+    float $fatorSeguranca = FATOR_SEGURANCA_CONSUMO
 ): ?array {
     if ($distanciaKm <= 0 || $bateriaSaida <= $reservaDesejada || $capacidade <= 0 || $consumo <= 0) {
         return null;
@@ -83,7 +84,7 @@ function etripMotorChegada(
     }
     $planejado = $bruta;
     $planejado['energia_necessaria_kwh'] = round(
-        (float) $bruta['energia_necessaria_kwh'] * FATOR_SEGURANCA_CONSUMO, 4
+        (float) $bruta['energia_necessaria_kwh'] * $fatorSeguranca, 4
     );
     return [
         'chegada' => CalculoServico::bateriaChegada($planejado, $capacidade),
@@ -224,6 +225,7 @@ function etripMotorColetar(array $entrada, array $preparada, array &$contexto): 
                 'distancia_rota_km' => $distanciaRota,
                 'desvio_km' => round($distanciaRota * FATOR_DESVIO_IDA_E_VOLTA, 2),
                 'fonte' => $fonte,
+                'pontos_carga' => max(1, (int) ($posto['pontos_carga'] ?? (count((array) ($posto['conectores'] ?? [])) ?: 1))),
                 'aceito' => false,
                 'motivo_descarte' => null,
             ];
@@ -370,11 +372,16 @@ function etripMotorMinutosDirecao(array $ctx, float $kmDe, float $kmAte, float $
 }
 
 /** Penalidades e bônus do posto: minutos equivalentes (nunca afetam a reserva). */
-function etripMotorCustoPosto(array $posto, int $chegada): float
+function etripMotorCustoPosto(
+    array $posto,
+    int $chegada,
+    float $conforto = CONFORTO_CHEGADA_POSTO_PERCENTUAL,
+    bool $preferirPontosCarga = false
+): float
 {
     $custo = 0.0;
-    if ($chegada < CONFORTO_CHEGADA_POSTO_PERCENTUAL) {
-        $custo += (CONFORTO_CHEGADA_POSTO_PERCENTUAL - $chegada) * PENALIDADE_CHEGADA_DESCONFORTO_MIN;
+    if ($chegada < $conforto) {
+        $custo += ($conforto - $chegada) * PENALIDADE_CHEGADA_DESCONFORTO_MIN;
     }
     if (($posto['status'] ?? 'desconhecido') === 'desconhecido') {
         $custo += PENALIDADE_STATUS_DESCONHECIDO_MIN;
@@ -397,6 +404,10 @@ function etripMotorCustoPosto(array $posto, int $chegada): float
     }
     if (count((array) ($posto['conectores'] ?? [])) > 1) {
         $custo -= BONUS_MULTIPLOS_CONECTORES_MIN;
+    }
+    if ($preferirPontosCarga) {
+        $pontos = max(1, (int) ($posto['pontos_carga'] ?? 1));
+        $custo -= min(3, $pontos - 1) * BONUS_PONTOS_CARGA_MIN;
     }
     return $custo;
 }
@@ -478,7 +489,12 @@ function etripMotorPlanejar(array $candidatos, array $ctx)
                 }
                 $posto = $destinoNo['posto'];
                 $potencia = (float) ($posto['potencia_efetiva_kw'] ?? 0);
-                $custoPosto = etripMotorCustoPosto($posto, $info['chegada']);
+                $custoPosto = etripMotorCustoPosto(
+                    $posto,
+                    $info['chegada'],
+                    (float) ($ctx['conforto_chegada'] ?? CONFORTO_CHEGADA_POSTO_PERCENTUAL),
+                    (bool) ($ctx['preferir_mais_pontos_carga'] ?? false)
+                );
 
                 $nivel = max(
                     $info['chegada'] + PASSO_BATERIA_DP_PERCENTUAL,
@@ -891,7 +907,8 @@ function etripMotorAvaliarDistanciaReal(array $plano, array $ctx, float $real): 
         if ($info === null || $info['chegada'] < RESERVA_MINIMA_PERCENTUAL) {
             return ['replanejar' => true, 'motivo' => 'piso'];
         }
-        if ($tipo === 'posto' && $info['chegada'] < CONFORTO_CHEGADA_POSTO_PERCENTUAL) {
+        $conforto = (float) ($ctx['conforto_chegada'] ?? CONFORTO_CHEGADA_POSTO_PERCENTUAL);
+        if ($tipo === 'posto' && $info['chegada'] < $conforto) {
             return ['replanejar' => true, 'motivo' => 'conforto'];
         }
         $chegadaFinal = (float) $info['chegada'];
@@ -1102,6 +1119,8 @@ function etripParadasCalcular(array $entrada): array
         'destino_lat' => $destinoLat,
         'destino_lon' => $destinoLon,
         'avisos' => &$avisos,
+        'conforto_chegada' => (float) ($entrada['conforto_chegada_percentual'] ?? CONFORTO_CHEGADA_POSTO_PERCENTUAL),
+        'preferir_mais_pontos_carga' => (bool) ($entrada['preferir_mais_pontos_carga'] ?? false),
         'fontes' => [(string) ($entrada['fonte_rota'] ?? 'api')],
         'tem_local' => false,
         'postos_consultados' => [],

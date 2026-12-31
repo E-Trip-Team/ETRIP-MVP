@@ -5,6 +5,8 @@
  */
 
 require_once dirname(__DIR__) . '/bootstrap.php';
+require_once ETRIP_RAIZ . '/backend/servicos/PlanoBConfig.php';
+require_once ETRIP_RAIZ . '/backend/servicos/ViagemAtivaServico.php';
 
 iniciarSessao();
 
@@ -71,8 +73,56 @@ if (isset($_GET['foco']) && preg_match('/^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/'
 }
 
 $tiles = etripTilesConfig();
+$viagemAtiva = etripViagemAtivaBuscar(usuarioLogado() ? idUsuarioLogado() : null, etripViagemAtivaSessaoId());
+$planoBCompleto = souPremium();
+$csrfToken = etripCsrfToken();
+
+// Dados mínimos para o Nível 1 offline (consulta local, sem rastreamento).
+$planoOffline = null;
+if ($viagemAtiva) {
+    $planoAtivo = $viagemAtiva['plano'];
+    $reservas = [];
+    foreach ((array) ($planoAtivo['paradas'] ?? []) as $parada) {
+        if (!empty($parada['backup'])) {
+            $reservas[] = [
+                'posto' => $parada['backup'],
+                'km_parada' => (float) ($parada['km_acumulado'] ?? 0),
+            ];
+        }
+    }
+    $planoOffline = [
+        'id' => $viagemAtiva['id'],
+        'destino' => (array) ($planoAtivo['destino'] ?? []),
+        'geometria' => (array) ($planoAtivo['geometria'] ?? []),
+        'trechos' => (array) ($planoAtivo['trechos'] ?? []),
+        'paradas' => $reservas,
+        'distancia_km' => (float) ($planoAtivo['distancia_km'] ?? 0),
+        'percentual_saida' => (float) ($planoAtivo['percentual_saida'] ?? 80),
+        'percentual_chegada' => (float) ($planoAtivo['percentual_chegada'] ?? 20),
+        'salvo_em' => date('c', strtotime((string) $viagemAtiva['criado_em'])),
+        'descartados' => $planoBCompleto ? etripDescartesIdsVigentes((int) $viagemAtiva['id']) : [],
+    ];
+}
+
+$configPlanob = [
+    'ativo' => $viagemAtiva !== null,
+    'viagem_ativa_id' => $viagemAtiva ? (int) $viagemAtiva['id'] : null,
+    'completo' => $planoBCompleto,
+    'visitante' => ehVisitante() || !usuarioLogado(),
+    'csrf_token' => $csrfToken,
+    'plano_offline' => $planoOffline,
+    'motivos' => PLANOB_MOTIVO_TEXTO,
+    'descarte_horas' => PLANOB_DESCARTE_HORAS,
+    'texto_estimativa' => PLANOB_TEXTO_ESTIMATIVA,
+    'texto_posto_novo' => PLANOB_TEXTO_POSTO_NOVO,
+    'texto_dados_desatualizados' => PLANOB_TEXTO_DADOS_DESATUALIZADOS,
+    'texto_convite_plus' => PLANOB_TEXTO_CONVITE_PLUS,
+    'texto_fora_de_uso' => PLANOB_TEXTO_FORA_DE_USO,
+    'orientacoes_emergencia' => PLANOB_ORIENTACOES_EMERGENCIA,
+];
+
 $tituloPagina = 'ETRIP — Planejar viagem';
-$cssPagina = ['mapa'];
+$cssPagina = ['mapa', 'planob'];
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -243,12 +293,31 @@ $cssPagina = ['mapa'];
         </section>
     </div>
 
+    <button type="button" class="planob-botao" id="planob-botao" hidden
+            aria-label="<?php echo $planoBCompleto ? 'Preciso de um Plano B' : 'Preciso de ajuda'; ?>">
+        <?php echo icone('raio', 'icone--pequeno'); ?>
+        <span><?php echo $planoBCompleto ? 'Preciso de um Plano B' : 'Preciso de ajuda'; ?></span>
+    </button>
+
+    <section class="folha planob-folha" id="planob-folha" role="dialog" aria-modal="true"
+             aria-labelledby="planob-titulo">
+        <div class="folha__alca" aria-hidden="true"></div>
+        <header class="folha__cabecalho">
+            <h2 class="folha__titulo" id="planob-titulo">
+                <?php echo $planoBCompleto ? 'Preciso de um Plano B' : 'Preciso de ajuda'; ?>
+            </h2>
+            <button type="button" class="folha__fechar" data-fechar aria-label="Fechar"><?php echo icone('fechar'); ?></button>
+        </header>
+        <div class="folha__corpo" id="planob-corpo" aria-live="polite"></div>
+    </section>
+
     <?php require ETRIP_RAIZ . '/src/Views/menu.php'; ?>
 
     <script>
         window.ETRIP_TILES = <?php echo json_encode($tiles, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
         window.ETRIP_REABRIR = <?php echo json_encode($reabrirDados, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
         window.ETRIP_FOCO = <?php echo json_encode($foco, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+        window.ETRIP_PLANOB = <?php echo json_encode($configPlanob, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     </script>
     <script src="/assets/vendor/leaflet/leaflet.js"></script>
     <script src="/assets/js/tema.js?v=<?php echo etripVersaoAsset('js/tema.js'); ?>"></script>
@@ -256,5 +325,6 @@ $cssPagina = ['mapa'];
     <script src="/assets/js/bottomsheet.js?v=<?php echo etripVersaoAsset('js/bottomsheet.js'); ?>"></script>
     <script src="/assets/js/mapa.js?v=<?php echo etripVersaoAsset('js/mapa.js'); ?>"></script>
     <script src="/assets/js/calculo.js?v=<?php echo etripVersaoAsset('js/calculo.js'); ?>"></script>
+    <script src="/assets/js/planob.js?v=<?php echo etripVersaoAsset('js/planob.js'); ?>"></script>
 </body>
 </html>

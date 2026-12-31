@@ -24,3 +24,18 @@ function etripApiCorpoJson(): array
     $corpo = json_decode((string) file_get_contents('php://input'), true);
     return is_array($corpo) ? $corpo : [];
 }
+
+/** Lê o corpo JSON respeitando um teto de bytes antes de decodificar. */
+function etripApiCorpoJsonLimitado(int $maxBytes): array
+{
+    $declarado = isset($_SERVER['CONTENT_LENGTH']) ? (int) $_SERVER['CONTENT_LENGTH'] : 0;
+    if ($declarado > $maxBytes) {
+        return [];
+    }
+    $bruto = (string) file_get_contents('php://input', false, null, 0, $maxBytes + 1);
+    if (strlen($bruto) > $maxBytes) {
+        return [];
+    }
+    $corpo = json_decode($bruto, true);
+    return is_array($corpo) ? $corpo : [];
+}

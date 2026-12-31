@@ -37,6 +37,16 @@ $cssPagina = [];
                 estimar carregadores. Quando você usa a localização do dispositivo, ela é usada para
                 preencher a busca no mapa.
             </p>
+            <p class="cartao__texto">
+                No <strong>Plano B</strong>, a posição informada (GPS ou digitada) e a bateria atual
+                são usadas <strong>somente no momento do pedido</strong>, para calcular alternativas
+                de carregamento. <strong>Não há rastreamento contínuo de GPS</strong> nem alertas
+                automáticos durante a viagem. Os registros do Plano B guardam apenas coordenadas
+                <strong>arredondadas a 2 casas decimais</strong> (aproximadamente 1 km), nunca a
+                posição exata. Para consulta sem internet, o plano original e os postos reserva
+                ficam salvos apenas no seu aparelho e são removidos ao encerrar a viagem ou ao sair
+                da conta.
+            </p>
 
             <h2 class="cartao__titulo margem-topo">Links para o Google Maps</h2>
             <p class="cartao__texto">

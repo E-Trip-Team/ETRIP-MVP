@@ -114,3 +114,4 @@ const PENALIDADE_DADOS_DESATUALIZADOS_MIN = 20.0;
 const PENALIDADE_PARADA_EXTRA_MIN = 8.0;          // pequena: evita paradas inúteis, nunca sacrifica a reserva
 const BONUS_CIDADE_NA_ROTA_MIN = 6.0;             // cidade atravessada: mais serviços e movimento
 const BONUS_MULTIPLOS_CONECTORES_MIN = 4.0;       // menos chance de fila
+const BONUS_PONTOS_CARGA_MIN = 3.0;              // posto com mais pontos de carga é preferido

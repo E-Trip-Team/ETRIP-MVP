@@ -1,0 +1,294 @@
+/* planob.css — botão fixo, folha do Plano B, cartões de alternativas e emergência. */
+
+.planob-botao {
+    position: fixed;
+    right: calc(16px + env(safe-area-inset-right));
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    z-index: 70;
+    min-height: 52px;
+    min-width: 52px;
+    padding: 12px 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--primaria);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 800;
+    box-shadow: var(--sombra-forte);
+    cursor: pointer;
+}
+
+.planob-botao[hidden] {
+    display: none;
+}
+
+.planob-botao:focus-visible,
+.planob-folha button:focus-visible,
+.planob-folha a:focus-visible,
+.planob-folha input:focus-visible {
+    outline: var(--borda-foco, 3px) solid var(--primaria);
+    outline-offset: 2px;
+}
+
+.planob-folha {
+    z-index: 95;
+}
+
+.planob-etapa {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.planob-pergunta {
+    font-size: 16px;
+    font-weight: 700;
+    margin: 0;
+}
+
+.planob-ajuda {
+    font-size: 13px;
+    color: var(--texto-secundario);
+    margin: 0;
+    line-height: 1.45;
+}
+
+.planob-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.planob-chip {
+    min-height: 48px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--borda);
+    background: var(--superficie-2);
+    color: var(--texto);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.planob-chip[selecionado],
+.planob-chip:hover {
+    border-color: var(--primaria);
+    background: var(--sucesso-suave);
+    color: var(--sucesso);
+}
+
+.planob-bateria-valor {
+    font-size: 32px;
+    font-weight: 800;
+    color: var(--texto);
+}
+
+.planob-slider {
+    width: 100%;
+    min-height: 48px;
+    accent-color: var(--primaria);
+}
+
+.planob-campos {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.planob-campos label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--texto-secundario);
+}
+
+.planob-campos input {
+    min-height: 48px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--borda);
+    border-radius: 12px;
+    background: var(--superficie-2);
+    color: var(--texto);
+    font-size: 16px;
+}
+
+.planob-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.planob-acoes .botao {
+    min-height: 48px;
+    flex: 1 1 160px;
+}
+
+.planob-carregando {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 20px 8px;
+    text-align: center;
+}
+
+.planob-carregando__texto {
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.planob-selo {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.planob-selo--segura { background: var(--sucesso-suave); color: var(--sucesso); }
+.planob-selo--com_atencao { background: var(--alerta-suave); color: var(--alerta); }
+.planob-selo--emergencia { background: var(--erro-suave); color: var(--erro); }
+
+.planob-resultado-titulo {
+    font-size: 18px;
+    font-weight: 800;
+    margin: 0;
+}
+
+.planob-cartao {
+    border: 1px solid var(--borda);
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: var(--superficie-2);
+}
+
+.planob-cartao__nome {
+    font-size: 16px;
+    font-weight: 800;
+    margin: 0;
+}
+
+.planob-cartao__endereco {
+    font-size: 13px;
+    color: var(--texto-secundario);
+    margin: 0;
+}
+
+.planob-cartao__dados {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.planob-dado {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.planob-dado__rotulo {
+    font-size: 12px;
+    color: var(--texto-secundario);
+}
+
+.planob-dado__valor {
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.planob-cartao__reserva {
+    font-size: 13px;
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--sucesso-suave);
+}
+
+.planob-cartao__motivo {
+    font-size: 13px;
+    color: var(--texto-secundario);
+    margin: 0;
+}
+
+.planob-emergencia {
+    border: 1px solid var(--erro);
+    border-radius: 16px;
+    padding: 16px;
+    background: var(--erro-suave);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.planob-emergencia h3 {
+    font-size: 17px;
+    font-weight: 800;
+    margin: 0;
+}
+
+.planob-emergencia ol {
+    margin: 0;
+    padding-left: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.planob-avisos {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--texto-secundario);
+}
+
+.planob-avisos li + li {
+    margin-top: 6px;
+}
+
+.planob-convite {
+    padding: 12px 14px;
+    border: 1px dashed var(--borda);
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--texto-secundario);
+}
+
+.planob-erro {
+    font-size: 14px;
+    color: var(--erro);
+    margin: 0;
+}
+
+.planob-status-linha {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--borda);
+    border-radius: 12px;
+    background: var(--sucesso-suave);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.planob-status-linha .botao {
+    min-height: 44px;
+}

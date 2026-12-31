@@ -7,6 +7,9 @@
 
 require_once dirname(__DIR__, 2) . '/bootstrap.php';
 require_once ETRIP_RAIZ . '/backend/servicos/GoogleMapsLinks.php';
+require_once ETRIP_RAIZ . '/backend/servicos/PlanoBConfig.php';
+require_once ETRIP_RAIZ . '/backend/servicos/PlanoBServico.php';
+require_once ETRIP_RAIZ . '/backend/servicos/ViagemAtivaServico.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     etripApiErro('Método não permitido.', 405);
@@ -271,6 +274,32 @@ if (usuarioLogado() && !modoTesteAtivo()) {
 }
 
 $resultado['salvo'] = $salvo;
+
+// O plano auditado fica guardado no servidor como viagem ativa (24 h), para que
+// o Plano B NUNCA precise aceitar o plano original enviado pelo cliente.
+$auditoriaViagem = etripPlanobAuditarPlanoSalvo($resultado, $carro);
+if ($auditoriaViagem['ok']) {
+    $resultado['auditado'] = true;
+    try {
+        $resultado['viagem_ativa_id'] = etripViagemAtivaIniciar(
+            $resultado,
+            (int) $carro['id'],
+            usuarioLogado() ? idUsuarioLogado() : null,
+            etripViagemAtivaSessaoId()
+        );
+        etripPlanobSessaoLimpar();
+    } catch (Throwable $e) {
+        etripRegistrarFalha('viagem_ativa', 'falha ao gravar viagem ativa');
+        $resultado['viagem_ativa_id'] = null;
+    }
+} else {
+    $resultado['viagem_ativa_id'] = null;
+    etripRegistrarFalha('viagem_ativa', 'plano calculado não passou na reauditoria: ' . (string) $auditoriaViagem['motivo']);
+}
+$resultado['csrf_token'] = etripCsrfToken();
+$resultado['texto_estimativa'] = PLANOB_TEXTO_ESTIMATIVA;
+$resultado['texto_posto_novo'] = PLANOB_TEXTO_POSTO_NOVO;
+
 // O traçado é necessário para desenhar a rota no Leaflet; sem ele, o mapa
 // mostra apenas os marcadores e um aviso.
 etripApiResponder($resultado);

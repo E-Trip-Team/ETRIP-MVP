@@ -430,6 +430,9 @@
         }
 
         html += '</article>';
+        if (ETRIP.planob && typeof ETRIP.planob.botaoIniciarViagemHtml === 'function') {
+            html += ETRIP.planob.botaoIniciarViagemHtml(dados);
+        }
         area.innerHTML = html;
         ligarCopia(area);
         area.querySelectorAll('[data-parada]').forEach(function (botao) {
@@ -565,6 +568,8 @@
             erro('Não foi possível identificar o endereço deste ponto. Você pode digitá-lo.');
         });
     }
+
+    ETRIP.desenharResultado = desenharResultado;
 
     document.addEventListener('DOMContentLoaded', function () {
         configurarAutocomplete('origem');
