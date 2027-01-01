@@ -22,7 +22,8 @@ function etripPostoNormalizado(
     float $lonRef,
     string $status,
     ?string $atualizado,
-    array $conectores
+    array $conectores,
+    int $pontosCarga = 1
 ): array {
     $potencias = array_column($conectores, 'potencia_kw');
     return [
@@ -38,6 +39,7 @@ function etripPostoNormalizado(
         'atualizado_em' => $atualizado,
         'conectores' => array_values($conectores),
         'potencia_max_kw' => $potencias ? round((float) max($potencias), 1) : 0.0,
+        'pontos_carga' => max(1, $pontosCarga),
     ];
 }
 
@@ -146,7 +148,8 @@ function etripPostoNormalizarOcm(array $poi, float $latRef, float $lonRef, array
         $lonRef,
         $status,
         $atualizado === null ? null : (string) $atualizado,
-        $conectores
+        $conectores,
+        (int) ($poi['NumberOfPoints'] ?? (count($conectores) > 0 ? count($conectores) : 1))
     );
 }
 

@@ -45,10 +45,15 @@ $rotas = [
     '/suporte.php'            => '/public/ajuda/suporte.php',
     '/termos.php'             => '/public/ajuda/termos.php',
     '/privacidade.php'        => '/public/ajuda/privacidade.php',
-    '/api/calcular.php'       => '/public/api/calcular.php',
-    '/api/geocoding.php'      => '/public/api/geocoding.php',
-    '/api/postos.php'         => '/public/api/postos.php',
-    '/api/tema.php'           => '/public/api/tema.php',
+    '/api/calcular.php'        => '/public/api/calcular.php',
+    '/api/geocoding.php'       => '/public/api/geocoding.php',
+    '/api/postos.php'          => '/public/api/postos.php',
+    '/api/tema.php'            => '/public/api/tema.php',
+    '/api/planob.php'          => '/public/api/planob.php',
+    '/api/viagem_iniciar.php'  => '/public/api/viagem_iniciar.php',
+    '/api/viagem_encerrar.php' => '/public/api/viagem_encerrar.php',
+    '/api/viagem_escolher.php' => '/public/api/viagem_escolher.php',
+    '/api/viagem_descartar.php'=> '/public/api/viagem_descartar.php',
 ];
 
 /* Raiz e /index.php: decisão única, sem Location (evita laço http 302). */

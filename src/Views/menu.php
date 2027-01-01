@@ -11,6 +11,7 @@ $logado = function_exists('usuarioLogado') && usuarioLogado();
 $visitante = function_exists('ehVisitante') && ehVisitante();
 $nomeCarroMenu = $_SESSION['carro_nome'] ?? 'Nenhum carro';
 $iniciais = strtoupper(mb_substr($nomeUsuario, 0, 1, 'UTF-8') ?: 'E');
+$premium = function_exists('souPremium') && souPremium();
 ?>
 
 <button type="button" class="botao botao--circulo botao--translucido" id="menu-abrir"
@@ -63,7 +64,7 @@ $iniciais = strtoupper(mb_substr($nomeUsuario, 0, 1, 'UTF-8') ?: 'E');
             <button type="button" class="cartao cartao--suave linha-lista" data-abrir="plus-folha">
                 <span class="linha-lista__inicial"><?php echo icone('estrela'); ?></span>
                 <span class="linha-lista__corpo">
-                    <span class="linha-lista__nome">ETRIP+ — Assinar</span>
+                    <span class="linha-lista__nome"><?php echo $premium ? 'ETRIP+' : 'ETRIP+ — Assinar'; ?></span>
                     <span class="linha-lista__detalhe">Rotas inteligentes, Plano B, ida e volta e histórico ilimitado</span>
                 </span>
                 <span class="linha-lista__seta"><?php echo icone('seta'); ?></span>
@@ -206,7 +207,7 @@ $iniciais = strtoupper(mb_substr($nomeUsuario, 0, 1, 'UTF-8') ?: 'E');
             <div class="linha-lista">
                 <span class="linha-lista__inicial"><?php echo icone('escudo'); ?></span>
                 <span class="linha-lista__corpo">
-                    <span class="linha-lista__nome">Plano B <span class="selo-breve">Em breve</span></span>
+                    <span class="linha-lista__nome">Plano B</span>
                 </span>
             </div>
             <div class="linha-lista">
@@ -264,7 +265,7 @@ $iniciais = strtoupper(mb_substr($nomeUsuario, 0, 1, 'UTF-8') ?: 'E');
                 <div class="plus-comparacao__linha" role="row">
                     <span role="cell">Plano B</span>
                     <span role="cell" class="plus-comparacao__nao">—</span>
-                    <span role="cell">Em breve</span>
+                    <span role="cell" class="plus-comparacao__sim">Incluído</span>
                 </div>
                 <div class="plus-comparacao__linha" role="row">
                     <span role="cell">Ida e volta</span>
@@ -277,9 +278,9 @@ $iniciais = strtoupper(mb_substr($nomeUsuario, 0, 1, 'UTF-8') ?: 'E');
         <div class="cartao">
             <p class="linha-lista__detalhe">Mensal</p>
             <p class="cartao__titulo">R$ 5,90 no primeiro mês</p>
-            <p class="cartao__texto">Depois, R$ 11,90 por mês.</p>
+            <p class="cartao__texto">Depois, R$ 9,90 por mês.</p>
             <p class="linha-lista__detalhe margem-topo">Anual</p>
-            <p class="cartao__titulo">R$ 132,80 por ano</p>
+            <p class="cartao__titulo">R$ 89,00 por ano</p>
         </div>
         <button type="button" class="botao botao--primario" disabled>Cobrança indisponível nesta versão</button>
     </div>

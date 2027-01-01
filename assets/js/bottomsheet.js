@@ -217,6 +217,10 @@
                 return;
             }
             var alvo = evento.target;
+            // Lista de sugestões e campos de texto nunca iniciam arrasto do painel.
+            if (alvo && alvo.closest && alvo.closest('.sugestoes, input, select, textarea, [contenteditable="true"]')) {
+                return;
+            }
             /*A causa do bug: o gesto iniciado na barra de busca/botões era ignorado.
               Agora ele também vira arrasto; o clique só é suprimido se houver movimento.*/
             var interativo = origem !== 'alca' && !!(alvo && alvo.closest &&

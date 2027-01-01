@@ -1,9 +1,7 @@
 <?php
 /**
- * Front controller para Apache/Nginx (DirectoryIndex index.php).
- * Usa a mesma decisão da raiz do router.php, sem redirecionar (evita laços).
+ * Front controller para Apache/Nginx e fallback do php -S sem router.
+ * Reaproveita o roteador único para manter as mesmas URLs em qualquer servidor.
  */
 
-require_once __DIR__ . '/src/auth.php';
-
-require __DIR__ . '/public/' . paginaInicial();
+require __DIR__ . '/router.php';

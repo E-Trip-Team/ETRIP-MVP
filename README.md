@@ -28,9 +28,11 @@ Projeto desenvolvido para a feira de tecnologia da escola — Ensino Médio Téc
 - `historico.php`: **página** (não folha), mais simples; cards clicáveis reabrem a simulação com os mesmos parâmetros.
 - Painel admin separado por área: `admin.php` (visão geral, modo teste e usuários), `admin_marcas.php` (CRUD de marcas com logo) e `admin_carros.php` (CRUD de carros vinculados à marca); `admin_editar_carro.php` continua como edição detalhada. A logo da marca aparece em `marcas.php` e `modelos.php`.
 - `suporte.php`, `termos.php`, `privacidade.php`: páginas de ajuda. A privacidade cita localização como dado pessoal e a LGPD.
-- ETRIP+ mostra Rotas inteligentes, Plano B, Ida e volta e Histórico ilimitado, com preços de R$ 5,90 no primeiro mês, R$ 11,90/mês depois e R$ 132,80/ano — tudo marcado como demonstração. Os três primeiros recursos aparecem como "Em breve"; Histórico ilimitado já funciona. No plano Free o histórico mostra as 10 viagens mais recentes e, ao salvar a 11ª, a mais antiga é removida automaticamente (quem perde o ETRIP+ mantém as antigas guardadas, mas vê apenas as 10 mais recentes).
+- ETRIP+ mostra Rotas inteligentes, Plano B, Ida e volta e Histórico ilimitado, com preços de R$ 5,90 no primeiro mês, R$ 11,90/mês depois e R$ 132,80/ano — tudo marcado como demonstração. "Rotas inteligentes" e "Ida e volta" aparecem como "Em breve"; **Plano B** e Histórico ilimitado já funcionam. O Plano B guarda a viagem ativa, a memória de postos descartados e os registros de acionamento (`SQL/migracao_v5_plano_b.sql`). No plano Free o histórico mostra as 10 viagens mais recentes e, ao salvar a 11ª, a mais antiga é removida automaticamente (quem perde o ETRIP+ mantém as antigas guardadas, mas vê apenas as 10 mais recentes).
 
-**Banco (migrações aplicadas):** `SQL/migracao_v2.sql` cria `marcas`, vincula `carros.marca_id`, adiciona `conector`, `potencia_max_kw`, `carroceria`, `usuarios.tema/plano/plus_ate/carro_id` e coordenadas aproximadas em `historico_simulacoes`. `SQL/migracao_v3.sql` cria `cache_api` (TTL de 7 dias para geocoding, 24 h para rota e 6 h para postos), `limite_requisicoes` e a view `simulacoes`, que expõe `origem_nome`/`destino_nome` sem renomear a tabela física. Os campos antigos de texto permanecem para compatibilidade. Backups pré-migração ficam fora do repositório. Valores de `conector`, carroceria e coordenadas são revisáveis no admin. **`SQL/migracao_v4.sql` (carros personalizados) está escrita, mas NÃO foi executada:** o SQL foi apresentado antes de qualquer alteração e só deve ser aplicado após backup recente.
+**Banco (migrações aplicadas):** `SQL/migracao_v2.sql` cria `marcas`, vincula `carros.marca_id`, adiciona `conector`, `potencia_max_kw`, `carroceria`, `usuarios.tema/plano/plus_ate/carro_id` e coordenadas aproximadas em `historico_simulacoes`. `SQL/migracao_v3.sql` cria `cache_api` (TTL de 7 dias para geocoding, 24 h para rota e 6 h para postos), `limite_requisicoes` e a view `simulacoes`, que expõe `origem_nome`/`destino_nome` sem renomear a tabela física. `SQL/migracao_v5_plano_b.sql` cria `viagens_ativas`, `postos_descartados` e `planob_registros` (sem `DROP`, expiração automática por índice). Os campos antigos de texto permanecem para compatibilidade. Backups pré-migração ficam fora do repositório. Valores de `conector`, carroceria e coordenadas são revisáveis no admin. **`SQL/migracao_v4.sql` (carros personalizados) está escrita, mas NÃO foi executada:** o SQL foi apresentado antes de qualquer alteração e só deve ser aplicado após backup recente.
+
+O estado atual do banco já está consolidado nos dumps portáteis de `database/` (gerados a partir do MySQL 8.0.46, sem host/usuário/senha e sem `DEFINER`), prontos para levar o projeto para outra máquina — veja **"Como colocar o banco em outra máquina"** abaixo.
 
 **Para rodar:** `php -S 127.0.0.1:8000 router.php`. A raiz `/` e `/index.php` usam `paginaInicial()` (`src/auth.php`): logado com carro → `index.php`, logado sem carro → `marcas.php`, visitante com carro → `index.php`, visitante sem carro → `login.php`. A decisão é um `require` interno, sem `Location`, para evitar laços. Em Apache/Nginx, o `index.php` da raiz chama a mesma função. O roteador entrega `assets/` (incluindo imagens), `api/` sempre em JSON e `Resultado.php`; pastas internas e `404.php` só aparecem para URLs inexistentes.
 
@@ -41,6 +43,60 @@ Projeto desenvolvido para a feira de tecnologia da escola — Ensino Médio Téc
 **Etapa 3 (concluída):** `Resultado.php` e `api/calcular.php` usam a mesma função de cálculo. `ParadasServico` percorre a geometria `[lat, lon]`, pede a classificação de cada trecho ao cálculo antigo e aplica por cima o fator de segurança 1.15, o piso de 10%, o teto de 80%, desvio, posto reserva em cada parada, recuo em passos de 10 km e limite de 15 paradas. O plano é otimizado com passo de bateria de 5%, conferido pela rota real com as paradas e auditado de forma independente (bateria <10%, ordem/corredor, compatibilidade, status e somas divergentes rejeitam o plano). Sem posto seguro a viagem aparece como "Inviável com segurança"; nunca é sugerida como segura. Cobrança e notificações push seguem fora do escopo, com texto honesto e sem promessa de data.
 
 **Carros personalizados:** `marcas.php` tem a seção "Meu carro não está na lista" com formulário validado (bateria 10–250 kWh, autonomia 50–1000 km, potência 3–400 kW), CSRF, escape e prepared statements. Visitantes guardam o carro só na sessão e veem o aviso "Entre para guardar seu carro"; quem entra passa a salvar em `carros_personalizados`, visível apenas ao dono. O carro personalizado vira o carro selecionado e segue para o mapa. A imagem padrão é `/assets/img/carros/nonecar.png`. O SQL está em `SQL/migracao_v4.sql` e não foi executado automaticamente.
+
+---
+
+## Como colocar o banco em outra máquina
+
+O projeto usa **PHP 8+** (extensões `pdo_mysql`, `mbstring`, `curl`, `json`) e **MySQL 8.0** (ou MariaDB compatível). Leaflet já está em `assets/vendor/leaflet/`, sem CDN em runtime.
+
+### 1. Escolha o dump de `database/`
+
+| Arquivo | Quando usar | Conteúdo |
+|---|---|---|
+| `database/etrip_estrutura_e_seed.sql` | **Recomendado** para instalar em outra máquina | Estrutura completa (11 tabelas + view `simulacoes`), já com v2 + v3 + v5 aplicadas, catálogo atualizado (37 carros, 13 marcas, 42 postos) e `configuracoes.modo_teste=0`. **Sem** usuários, histórico, cache, limites nem dados do Plano B |
+| `database/etrip_completo.sql` | Apenas para restaurar **sua própria** máquina | Estrutura + **todos** os dados reais (usuários, histórico, cache de API, limites e Plano B). Não compartilhe |
+
+Os dois arquivos são portáteis: não contêm host, usuário ou senha, não definem `DEFINER` na view e usam `utf8mb4` / `utf8mb4_unicode_ci`.
+
+### 2. Importe no MySQL / Workbench
+
+**Pelo MySQL Workbench:**
+1. Abra a conexão local (`localhost`, porta `3306`) com o seu usuário do MySQL.
+2. Em **Schemas**, clique com o botão direito → **Create Schema**, nome `etrip`, charset `utf8mb4`, collation `utf8mb4_unicode_ci` → **Apply** (opcional: o próprio dump cria o schema se ele não existir).
+3. Menu **Server → Data Import → Import from Self-Contained File**, selecione `database/etrip_estrutura_e_seed.sql`.
+4. Em **Default Target Schema**, escolha `etrip` → **Start Import**.
+5. Dê **Refresh** em Schemas e confira: `carros`, `marcas`, `postos_recarga`, `usuarios`, `historico_simulacoes`, `cache_api`, `limite_requisicoes`, `configuracoes`, `viagens_ativas`, `postos_descartados`, `planob_registros` e a view `simulacoes`.
+
+**Pela linha de comando:**
+```bash
+mysql -u SEU_USUARIO -p < database/etrip_estrutura_e_seed.sql
+```
+O próprio arquivo cria o banco (`CREATE DATABASE IF NOT EXISTS etrip`) e seleciona `USE etrip`, então não é preciso criar antes. Para o dump completo, troque o nome do arquivo.
+
+> **Não misture os dois caminhos:** se importar um dump de `database/`, **não** rode a cadeia antiga de `SQL/` por cima (ela recria tabelas e deixa o catálogo desatualizado). A cadeia `SQL/Schema.sql` → `SQL/dados_iniciais.sql` → `SQL/schema_usuarios.sql` → `SQL/schema_admin.sql` → `migracao_v2.sql` → `migracao_v3.sql` → `migracao_v5_plano_b.sql` serve apenas para reconstruir o banco do zero passo a passo, com o catálogo inicial antigo. `SQL/migracao_v4.sql` (carros personalizados) continua **não executada**: aplique-a só após backup recente, se quiser esse recurso.
+
+### 3. Ajuste a conexão, as chaves e inicie
+
+1. **Conexão:** `src/Infra/Query.php` já aponta para o banco `etrip` em `localhost` com o usuário/senha do MySQL usado no projeto. Se a nova máquina usar outro usuário, senha ou host, ajuste **apenas** esses valores de conexão — não altere consultas nem regras de negócio. Em WSL com MySQL do Windows, `localhost` usa o socket Unix `/var/run/mysqld/mysqld.sock`; se não houver ponte de socket, instale/use o MySQL dentro do WSL ou aponte o host para o endereço TCP do MySQL.
+2. **Chaves:** copie `config/chaves.php` (fora do Git) para a nova máquina. Sem ele, o sistema funciona com geocoding/fallback e dados locais, avisando na tela.
+3. **Administrador:** após criar uma conta em `cadastro.php`, promova o admin:
+   ```sql
+   USE etrip;
+   UPDATE usuarios SET is_admin = 1 WHERE email = 'seuemail@exemplo.com';
+   ```
+4. **Inicie o servidor e teste:**
+   ```bash
+   php -S 127.0.0.1:8000 router.php
+   ```
+   Acesse `http://127.0.0.1:8000` e rode os testes de CLI, se quiser:
+   ```bash
+   php backend/testes/testar_servicos.php
+   php backend/testes/testar_viagem.php
+   php backend/testes/testar_paridade.php
+   php backend/testes/testar_paradas.php
+   php backend/testes/testar_geometria.php
+   ```
 
 ---
 
@@ -187,7 +243,11 @@ etrip/
 │   ├── vendor/leaflet/     leaflet.js, leaflet.css e marcadores (cópia local)
 │   └── img/                logos, carros/, marcas/, carrosimg/ (legado)
 │
-└── SQL/                    Schema, dados iniciais, migracao_v2.sql e migracao_v3.sql
+├── SQL/                    Schema, dados iniciais e migrações v2, v3, v4 (pendente) e v5 (Plano B)
+│
+└── database/               Dumps portáteis atualizados (sem host/usuário/senha)
+    ├── etrip_estrutura_e_seed.sql   Estrutura + catálogo (instalação em outra máquina)
+    └── etrip_completo.sql           Estrutura + todos os dados (uso pessoal)
 ```
 
 ---
@@ -197,19 +257,23 @@ etrip/
 | Tabela | Conteúdo |
 |---|---|
 | `carros` | Marca, modelo, versão, bateria, consumo, autonomia, imagem, conector e potência máxima |
+| `marcas` | Marcas cadastradas e logo (`v2`) |
 | `postos_recarga` | Nome, cidade, endereço, conector, potência (fallback local) |
 | `usuarios` | Nome, e-mail, senha (hash), admin, tema, plano e carro salvo |
 | `historico_simulacoes` | Cada simulação feita, com distância, duração, fonte, coordenadas e percentuais; vinculada ao `usuario_id` |
 | `simulacoes` | View de leitura com `origem_nome`/`destino_nome` (a tabela física não foi renomeada) |
-| `cache_api` | Respostas das APIs por chave com coordenadas arredondadas a 3 casas e validade por tipo |
-| `limite_requisicoes` | Contagem por endpoint e janela de 1 minuto, com identificador hash |
+| `cache_api` | Respostas das APIs por chave com coordenadas arredondadas a 3 casas e validade por tipo (`v3`) |
+| `limite_requisicoes` | Contagem por endpoint e janela de 1 minuto, com identificador hash (`v3`) |
 | `configuracoes` | Pares chave/valor (hoje só o `modo_teste`) |
+| `viagens_ativas` | Plano B: viagem em andamento com destino, carro, sessão/usuário e expiração em 24 h (`v5`) |
+| `postos_descartados` | Plano B: postos recusados pelo usuário durante a viagem ativa (`v5`) |
+| `planob_registros` | Plano B: registros de acionamento com bateria informada, nível usado, resultado e coordenada aproximada (`v5`) |
 
 ---
 
 ## Dados cadastrados
 
-**22 versões de carro** em 9 marcas (dados verificados em fichas técnicas e Inmetro) — mais as que forem adicionadas pelo painel admin. Quando a potência máxima não é informada, o ETRIP mostra "Potência não informada" em vez de inventar um número.
+**37 versões de carro em 13 marcas** e **42 postos locais de recarga** no catálogo atual (dados verificados em fichas técnicas e Inmetro) — mais as que forem adicionadas pelo painel admin. Quando a potência máxima não é informada, o ETRIP mostra "Potência não informada" em vez de inventar um número.
 
 **Qualquer local do Brasil** pode ser digitado como origem ou destino. As **7 cidades do ES** antigas (Pinheiros → São Mateus → Linhares → Ibiraçu → Serra → Vitória → Vila Velha) servem apenas de fallback quando não há conexão com a ORS; nesse caso, só há distância conhecida para as combinações cadastradas.
 
