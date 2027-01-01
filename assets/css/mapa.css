@@ -567,12 +567,15 @@ body:has(.tela-mapa) {
 
 .sugestoes {
     position: absolute;
-    z-index: 5;
+    z-index: 20;
     top: calc(100% + 6px);
     left: 0;
     right: 0;
-    max-height: 230px;
+    max-height: min(288px, 50dvh);
     overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
     border-radius: var(--raio-campo);
     background: var(--superficie);
     border: 1px solid var(--borda);
@@ -582,12 +585,16 @@ body:has(.tela-mapa) {
 .sugestoes button {
     display: block;
     width: 100%;
-    min-height: 44px;
+    min-height: 48px;
     padding: 10px 14px;
     text-align: left;
     color: var(--texto);
+    background: transparent;
+    border: 0;
     font: inherit;
     font-size: 14px;
+    touch-action: manipulation;
+    cursor: pointer;
 }
 
 .sugestoes button + button {

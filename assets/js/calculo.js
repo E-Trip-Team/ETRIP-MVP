@@ -17,6 +17,17 @@
         inviavel_com_seguranca: 'Inviável com segurança'
     };
     var DIAS_DESATUALIZADO = 365;
+    var INTERVALO_ETAPA_MS = 2200;
+    var MINIMO_ETAPA_MS = 1000;
+    var FINALIZANDO_MS = 700;
+    var ETAPAS_CARREGANDO = [
+        ['Consultando rota', 'Traçando o caminho entre origem e destino.'],
+        ['Consultando carregadores', 'Procurando postos compatíveis no corredor da viagem.'],
+        ['Calculando bateria', 'Estimando o consumo e a bateria em cada trecho.'],
+        ['Verificando autonomia necessária', 'Conferindo se a energia cobre todas as paradas.'],
+        ['Conferindo segurança', 'Aplicando a reserva mínima nos trechos e paradas.'],
+        ['Finalizando', 'Montando o resumo e a linha do tempo da viagem.']
+    ];
 
     function escapar(texto) {
         var div = document.createElement('div');
@@ -430,10 +441,12 @@
         }
 
         html += '</article>';
-        if (ETRIP.planob && typeof ETRIP.planob.botaoIniciarViagemHtml === 'function') {
-            html += ETRIP.planob.botaoIniciarViagemHtml(dados);
-        }
         area.innerHTML = html;
+        // Depois de substituir o conteúdo: o Plano B insere a linha da viagem ativa
+        // acima do cartão de resultado (se o HTML fosse montado antes, seria apagado).
+        if (ETRIP.planob && typeof ETRIP.planob.botaoIniciarViagemHtml === 'function') {
+            ETRIP.planob.botaoIniciarViagemHtml(dados);
+        }
         ligarCopia(area);
         area.querySelectorAll('[data-parada]').forEach(function (botao) {
             botao.addEventListener('click', function () {
@@ -492,9 +505,24 @@
             return;
         }
         var temporizador = null;
+        var timerFechar = null;
         var controle = null;
+        var sequencia = 0;
+        var resultados = [];
+        var toque = null;
+        var interagindoLista = false;
+        var ultimaSelecaoEm = 0;
+
+        function cancelarFechamento() {
+            if (timerFechar) {
+                clearTimeout(timerFechar);
+                timerFechar = null;
+            }
+        }
 
         function fechar() {
+            cancelarFechamento();
+            resultados = [];
             lista.innerHTML = '';
             lista.hidden = true;
         }
@@ -504,53 +532,184 @@
             document.getElementById(prefixo + '_lon').value = '';
         }
 
+        function coordenadaValida(lat, lon) {
+            return lat !== null && lat !== undefined && lat !== '' &&
+                lon !== null && lon !== undefined && lon !== '' &&
+                isFinite(Number(lat)) && isFinite(Number(lon)) &&
+                Number(lat) >= -90 && Number(lat) <= 90 &&
+                Number(lon) >= -180 && Number(lon) <= 180;
+        }
+
+        function aplicarCoordenadas(nome, lat, lon) {
+            document.getElementById(prefixo + '_lat').value = Number(lat);
+            document.getElementById(prefixo + '_lon').value = Number(lon);
+            if (campo.value.trim() !== nome) {
+                campo.value = nome;
+            }
+        }
+
+        function buscarCoordenadas(nome) {
+            fetch('/api/geocoding.php?modo=search&q=' + encodeURIComponent(nome))
+                .then(function (r) { return r.json(); })
+                .then(function (dados) {
+                    var encontrados = Array.isArray(dados.resultados) ? dados.resultados : [];
+                    for (var i = 0; i < encontrados.length; i++) {
+                        var item = encontrados[i] || {};
+                        if (coordenadaValida(item.lat, item.lon)) {
+                            if (campo.value.trim() === nome) {
+                                aplicarCoordenadas(nome, item.lat, item.lon);
+                            }
+                            return;
+                        }
+                    }
+                }).catch(function () {
+                    /* sem coordenadas: o cálculo usa o endereço digitado */
+                });
+        }
+
+        function selecionar(indice) {
+            var item = resultados[Number(indice)];
+            if (!item) {
+                return;
+            }
+            var nome = String(item.nome || '').trim();
+            if (!nome) {
+                return;
+            }
+            ultimaSelecaoEm = Date.now();
+            sequencia++;
+            if (temporizador) {
+                clearTimeout(temporizador);
+                temporizador = null;
+            }
+            if (controle) {
+                controle.abort();
+                controle = null;
+            }
+            campo.value = nome;
+            limparCoordenadas();
+            fechar();
+            if (document.activeElement === campo) {
+                campo.blur();
+            }
+            if (coordenadaValida(item.lat, item.lon)) {
+                aplicarCoordenadas(nome, item.lat, item.lon);
+            } else {
+                buscarCoordenadas(nome);
+            }
+        }
+
+        function itemDoEvento(evento) {
+            var alvo = evento.target;
+            if (!alvo || !alvo.closest) {
+                return null;
+            }
+            var botao = alvo.closest('button[data-indice]');
+            return botao && lista.contains(botao) ? botao : null;
+        }
+
         campo.addEventListener('input', function () {
+            sequencia++;
+            if (controle) {
+                controle.abort();
+                controle = null;
+            }
             limparCoordenadas();
             if (temporizador) {
                 clearTimeout(temporizador);
+                temporizador = null;
             }
+            fechar();
             var texto = campo.value.trim();
             if (texto.length < 3) {
-                fechar();
                 return;
             }
             temporizador = setTimeout(function () {
-                if (controle) {
-                    controle.abort();
-                }
+                temporizador = null;
+                var pedidoSeq = ++sequencia;
                 controle = new AbortController();
                 fetch('/api/geocoding.php?modo=autocomplete&q=' + encodeURIComponent(texto), {
                     signal: controle.signal
                 }).then(function (r) { return r.json(); }).then(function (dados) {
-                    var resultados = dados.resultados || [];
+                    if (pedidoSeq !== sequencia || campo.value.trim() !== texto ||
+                        document.activeElement !== campo || interagindoLista) {
+                        return;
+                    }
+                    resultados = Array.isArray(dados.resultados) ? dados.resultados : [];
                     if (!resultados.length) {
                         fechar();
                         return;
                     }
                     lista.innerHTML = resultados.map(function (item, indice) {
                         return '<button type="button" role="option" data-indice="' + indice + '">' +
-                            escapar(item.nome) + '</button>';
+                            escapar(item && item.nome ? item.nome : 'Local') + '</button>';
                     }).join('');
                     lista.hidden = false;
-                    lista.querySelectorAll('[data-indice]').forEach(function (opcao) {
-                        opcao.addEventListener('click', function () {
-                            var escolhido = resultados[Number(opcao.dataset.indice)];
-                            campo.value = escolhido.nome;
-                            document.getElementById(prefixo + '_lat').value = escolhido.lat;
-                            document.getElementById(prefixo + '_lon').value = escolhido.lon;
-                            fechar();
-                        });
-                    });
                 }).catch(function (e) {
-                    if (e.name !== 'AbortError') {
+                    if (e && e.name === 'AbortError') {
+                        return;
+                    }
+                    if (pedidoSeq === sequencia && campo.value.trim() === texto) {
                         fechar();
                     }
                 });
             }, 250);
         });
 
+        lista.addEventListener('pointerdown', function (evento) {
+            if (evento.button !== undefined && evento.button !== 0) {
+                return;
+            }
+            var botao = itemDoEvento(evento);
+            if (!botao) {
+                return;
+            }
+            cancelarFechamento();
+            interagindoLista = true;
+            toque = {
+                id: evento.pointerId,
+                x: evento.clientX,
+                y: evento.clientY,
+                indice: botao.getAttribute('data-indice')
+            };
+            evento.preventDefault();
+        }, { passive: false });
+
+        window.addEventListener('pointerup', function (evento) {
+            if (!toque || (evento.pointerId !== undefined && evento.pointerId !== toque.id)) {
+                return;
+            }
+            var pendente = toque;
+            toque = null;
+            interagindoLista = false;
+            if (Math.abs(evento.clientX - pendente.x) <= 10 &&
+                Math.abs(evento.clientY - pendente.y) <= 10) {
+                selecionar(pendente.indice);
+            }
+        });
+
+        window.addEventListener('pointercancel', function () {
+            toque = null;
+            interagindoLista = false;
+        });
+
+        lista.addEventListener('click', function (evento) {
+            var botao = itemDoEvento(evento);
+            if (!botao || Date.now() - ultimaSelecaoEm < 400) {
+                return;
+            }
+            evento.preventDefault();
+            selecionar(botao.getAttribute('data-indice'));
+        });
+
         campo.addEventListener('blur', function () {
-            setTimeout(fechar, 180);
+            cancelarFechamento();
+            timerFechar = setTimeout(function () {
+                timerFechar = null;
+                if (document.activeElement !== campo) {
+                    fechar();
+                }
+            }, 450);
         });
     }
 
@@ -657,12 +816,53 @@
             botao.setAttribute('aria-busy', 'true');
             botao.setAttribute('aria-label', 'Calculando viagem');
             botao.innerHTML = 'Calculando' + pontosAnimadosHtml();
+
+            var etapaAtual = 0;
+            var timerCarregando = null;
+            var ultimaTrocaEm = Date.now();
+            var mostrarEtapa = function (indice) {
+                etapaAtual = indice;
+                ultimaTrocaEm = Date.now();
+                var titulo = document.getElementById('carregando-titulo');
+                var texto = document.getElementById('carregando-texto');
+                if (titulo) {
+                    titulo.innerHTML = ETAPAS_CARREGANDO[indice][0] + pontosAnimadosHtml();
+                }
+                if (texto) {
+                    texto.textContent = ETAPAS_CARREGANDO[indice][1];
+                }
+            };
+            var pararTimerCarregando = function () {
+                if (timerCarregando) {
+                    clearInterval(timerCarregando);
+                    timerCarregando = null;
+                }
+            };
+            var aguardarFinalizacao = function () {
+                pararTimerCarregando();
+                var espera = Math.max(0, MINIMO_ETAPA_MS - (Date.now() - ultimaTrocaEm));
+                return new Promise(function (resolve) {
+                    setTimeout(function () {
+                        mostrarEtapa(ETAPAS_CARREGANDO.length - 1);
+                        setTimeout(resolve, FINALIZANDO_MS);
+                    }, espera);
+                });
+            };
+
             if (area) {
                 area.innerHTML = '<article class="resultado-card resultado-card--carregando">' +
-                    '<h2 class="resultado-titulo">Calculando sua viagem' + pontosAnimadosHtml() + '</h2>' +
-                    '<p class="cartao__texto">Consultando rota, bateria e carregadores no caminho.</p>' +
+                    '<h2 class="resultado-titulo" id="carregando-titulo">' +
+                    ETAPAS_CARREGANDO[0][0] + pontosAnimadosHtml() + '</h2>' +
+                    '<p class="cartao__texto" id="carregando-texto">' + ETAPAS_CARREGANDO[0][1] + '</p>' +
                     '<div class="indicador-carregando" aria-hidden="true"><i></i><i></i><i></i></div>' +
                     '</article>';
+                timerCarregando = setInterval(function () {
+                    if (etapaAtual >= ETAPAS_CARREGANDO.length - 1) {
+                        pararTimerCarregando();
+                        return;
+                    }
+                    mostrarEtapa(etapaAtual + 1);
+                }, INTERVALO_ETAPA_MS);
             }
             if (regiaoArea) {
                 regiaoArea.innerHTML = '';
@@ -678,27 +878,42 @@
             }).then(function (r) {
                 return r.json();
             }).then(function (dados) {
-                // "Inviável com segurança" também é um resultado: o cartão
-                // mostra os avisos e o posto sugerido, em vez de um erro genérico.
-                if (!dados.titulo) {
-                    throw new Error(dados.descricao || 'Não foi possível calcular agora. Tente de novo.');
-                }
-                erro('');
-                desenharResultado(dados);
-                var alvo = document.getElementById('busca-campo-texto');
-                if (alvo) {
-                    alvo.textContent = (dados.destino || {}).nome || destino.nome;
-                }
+                return aguardarFinalizacao().then(function () {
+                    // "Inviável com segurança" também é um resultado: o cartão
+                    // mostra os avisos e o posto sugerido, em vez de um erro genérico.
+                    if (!dados.titulo) {
+                        var msg = dados.descricao || 'Não foi possível calcular agora. Tente de novo.';
+                        erro(msg);
+                        if (area) {
+                            area.innerHTML = cartaoErro(msg);
+                        }
+                        if (ETRIP.mapa) {
+                            ETRIP.mapa.limpar();
+                            ETRIP.mapa.recarregarRegiao();
+                        }
+                        return;
+                    }
+                    erro('');
+                    desenharResultado(dados);
+                    var alvo = document.getElementById('busca-campo-texto');
+                    if (alvo) {
+                        alvo.textContent = (dados.destino || {}).nome || destino.nome;
+                    }
+                });
             }).catch(function (e) {
-                erro(e.message || 'Não foi possível calcular agora. Tente de novo.');
-                if (area) {
-                    area.innerHTML = cartaoErro(e.message);
-                }
-                if (ETRIP.mapa) {
-                    ETRIP.mapa.limpar();
-                    ETRIP.mapa.recarregarRegiao();
-                }
+                return aguardarFinalizacao().then(function () {
+                    var msg = e.message || 'Não foi possível calcular agora. Tente de novo.';
+                    erro(msg);
+                    if (area) {
+                        area.innerHTML = cartaoErro(msg);
+                    }
+                    if (ETRIP.mapa) {
+                        ETRIP.mapa.limpar();
+                        ETRIP.mapa.recarregarRegiao();
+                    }
+                });
             }).finally(function () {
+                pararTimerCarregando();
                 botao.disabled = false;
                 botao.removeAttribute('aria-busy');
                 botao.removeAttribute('aria-label');

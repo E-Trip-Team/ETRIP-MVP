@@ -11,6 +11,19 @@
     var MARGEM_EXTRA = 1.10;
     var RAIO_EMERGENCIA_KM = 60;
     var RAIO_TERRA_KM = 6371;
+    var INTERVALO_ETAPA_MS = 1800;
+    var MINIMO_ETAPA_MS = 1000;
+    var FINALIZANDO_MS = 700;
+    var ETAPAS_CARREGANDO = [
+        ['Conferindo sua posição', 'Validando o ponto informado e a viagem ativa.'],
+        ['Consultando carregadores', 'Buscando postos compatíveis e operacionais perto de você.'],
+        ['Calculando bateria', 'Estimando a bateria ao chegar em cada posto.'],
+        ['Verificando autonomia necessária', 'Conferindo a reserva mínima de 10% em cada alternativa.'],
+        ['Conferindo segurança', 'Comparando distância, tempo e posto reserva seguinte.'],
+        ['Finalizando', 'Organizando as opções para você escolher.']
+    ];
+    var timerCarregando = null;
+    var ultimaTrocaCarregandoEm = 0;
 
     var estado = {
         viagemAtivaId: CFG.viagem_ativa_id || null,
@@ -448,15 +461,67 @@
             '</div></div>';
     }
 
+    function pontosAnimadosHtml() {
+        return '<span class="pontos-carregando" aria-hidden="true">' +
+            '<i>.</i><i>.</i><i>.</i>' +
+            '</span>';
+    }
+
+    function mostrarEtapaCarregando(indice) {
+        ultimaTrocaCarregandoEm = Date.now();
+        var titulo = document.getElementById('planob-carregando-titulo');
+        var texto = document.getElementById('planob-carregando-texto');
+        if (titulo) {
+            titulo.innerHTML = ETAPAS_CARREGANDO[indice][0] + pontosAnimadosHtml();
+        }
+        if (texto) {
+            texto.textContent = ETAPAS_CARREGANDO[indice][1];
+        }
+    }
+
+    function pararTimerCarregando() {
+        if (timerCarregando) {
+            clearInterval(timerCarregando);
+            timerCarregando = null;
+        }
+    }
+
+    function iniciarTimerCarregando() {
+        pararTimerCarregando();
+        var indice = 0;
+        timerCarregando = setInterval(function () {
+            if (indice >= ETAPAS_CARREGANDO.length - 1) {
+                pararTimerCarregando();
+                return;
+            }
+            indice++;
+            mostrarEtapaCarregando(indice);
+        }, INTERVALO_ETAPA_MS);
+    }
+
+    function finalizarCarregando() {
+        pararTimerCarregando();
+        var espera = Math.max(0, MINIMO_ETAPA_MS - (Date.now() - ultimaTrocaCarregandoEm));
+        return new Promise(function (resolve) {
+            setTimeout(function () {
+                mostrarEtapaCarregando(ETAPAS_CARREGANDO.length - 1);
+                setTimeout(resolve, FINALIZANDO_MS);
+            }, espera);
+        });
+    }
+
     function corpoCarregando() {
-        return '<div class="planob-carregando" role="status" aria-live="polite">' +
-            '<span class="planob-carregando__texto">Buscando alternativas...</span>' +
+        ultimaTrocaCarregandoEm = Date.now();
+        return '<div class="planob-carregando">' +
+            '<span class="planob-carregando__texto" id="planob-carregando-titulo" role="status" aria-live="polite">' +
+            ETAPAS_CARREGANDO[0][0] + pontosAnimadosHtml() + '</span>' +
+            '<p class="planob-ajuda" id="planob-carregando-texto">' + ETAPAS_CARREGANDO[0][1] + '</p>' +
             '<div class="indicador-carregando" aria-hidden="true"><i></i><i></i><i></i></div>' +
-            '<p class="planob-ajuda">Conferindo posição, bateria e carregadores compatíveis.</p>' +
             '</div>';
     }
 
     function renderizar(html) {
+        pararTimerCarregando();
         var corpo = document.getElementById('planob-corpo');
         if (corpo) {
             corpo.innerHTML = html;
@@ -499,12 +564,20 @@
         if (!area || !estado.viagemAtivaId) {
             return;
         }
+        var existente = document.getElementById('planob-status-linha');
+        if (existente) {
+            existente.remove();
+        }
+        // Plano B completo é ETRIP+; Free e visitante têm apenas a ajuda de emergência.
+        var rotulo = estado.completo
+            ? 'Viagem ativa · Plano B disponível'
+            : 'Viagem ativa · Ajuda disponível';
         var linha = document.createElement('div');
         linha.className = 'planob-status-linha';
         linha.id = 'planob-status-linha';
-        linha.innerHTML = '<span>Viagem ativa · Plano B disponível</span>' +
+        linha.innerHTML = '<span>' + escapar(rotulo) + '</span>' +
             botaoHtml('Encerrar viagem', 'botao--secundario', 'data-planob-encerrar');
-        area.appendChild(linha);
+        area.insertBefore(linha, area.firstChild);
     }
 
     async function postJson(url, corpo) {
@@ -541,11 +614,14 @@
         };
         estado.ultimaEntrada = entrada;
         renderizar(corpoCarregando());
+        iniciarTimerCarregando();
         try {
             var dados = await postJson('/api/planob.php', Object.assign({ csrf_token: estado.csrf }, entrada));
+            await finalizarCarregando();
             estado.ultimoResultado = dados;
             renderizar(corpoResultado(dados));
         } catch (erro) {
+            await finalizarCarregando();
             if (erro instanceof TypeError || !navigator.onLine) {
                 var local = nivel1Offline(entrada);
                 estado.ultimoResultado = Object.assign({ nivel_texto: 'Nível 1 · posto reserva (offline)' }, local);
@@ -606,22 +682,37 @@
     }
 
     async function encerrarViagem() {
+        pararTimerCarregando();
         try {
             await postJson('/api/viagem_encerrar.php', { csrf_token: estado.csrf });
         } catch (e) {
             /* encerra localmente mesmo sem conexão */
         }
         estado.viagemAtivaId = null;
+        estado.ultimoResultado = null;
+        estado.ultimaEntrada = null;
+        estado.bateria = 0;
+        // Sem viagem ativa: a folha não pode reativar a viagem encerrada.
+        CFG.ativo = false;
+        CFG.viagem_ativa_id = null;
+        CFG.plano_offline = null;
         limparLocal();
         atualizarBotao();
         var linha = document.getElementById('planob-status-linha');
         if (linha) {
             linha.remove();
         }
+        if (ETRIP.fecharFolhas) {
+            ETRIP.fecharFolhas();
+        }
         var area = document.getElementById('resultado-area');
         if (area) {
-            area.insertAdjacentHTML('beforeend',
-                '<p class="planob-ajuda">Viagem encerrada. Dados locais do Plano B removidos deste aparelho.</p>');
+            var existente = area.querySelector('.planob-ajuda--encerrada');
+            if (existente) {
+                existente.remove();
+            }
+            area.insertAdjacentHTML('afterbegin',
+                '<p class="planob-ajuda planob-ajuda--encerrada">Viagem encerrada. Dados locais do Plano B removidos deste aparelho.</p>');
         }
     }
 
@@ -663,6 +754,8 @@
         botaoIniciarViagemHtml: function (dados) {
             if (dados && dados.viagem_ativa_id) {
                 this.ativar(dados);
+            } else {
+                incluirStatusViagem(dados);
             }
             return '';
         },
@@ -686,6 +779,17 @@
         if (botao) {
             botao.addEventListener('click', abrir);
         }
+
+        // "Encerrar viagem" fica em #resultado-area (fora da folha), então o
+        // clique é tratado no documento para funcionar em qualquer lugar.
+        document.addEventListener('click', function (evento) {
+            var gatilho = evento.target.closest ? evento.target.closest('[data-planob-encerrar]') : null;
+            if (!gatilho) {
+                return;
+            }
+            evento.preventDefault();
+            encerrarViagem();
+        });
 
         var corpo = document.getElementById('planob-corpo');
         if (!corpo) {
@@ -745,9 +849,6 @@
                     texto.hidden = false;
                 }
                 return;
-            }
-            if (alvo.hasAttribute('data-planob-encerrar')) {
-                encerrarViagem();
             }
         });
 

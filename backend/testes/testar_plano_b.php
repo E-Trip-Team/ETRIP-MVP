@@ -647,6 +647,23 @@ foreach ($cookies as $chave => $arquivo) {
     pbOk($csrf[$chave] !== '', 'CSRF obtido para ' . $chave);
 }
 
+// Cache da rota curta usada para iniciar a viagem via /api/calcular.php com
+// ETRIP_SEM_CHAVES=1 (sem chamadas ORS reais). A linha anterior, se existir,
+// é restaurada no fim para não alterar dados reais.
+$paramsRotaTeste = [
+    'origem_lat' => -20.3155, 'origem_lon' => -40.3128,
+    'destino_lat' => -20.3297, 'destino_lon' => -40.2925,
+];
+$hashRotaTeste = etripCacheChave('rota', $paramsRotaTeste);
+$stmt = pbPdo()->prepare('SELECT resposta, criado_em, expira_em FROM cache_api WHERE chave_hash = ?');
+$stmt->execute([$hashRotaTeste]);
+$rotaAnterior = $stmt->fetch(PDO::FETCH_ASSOC);
+etripCacheGuardar('rota', $paramsRotaTeste, [
+    'distancia_km' => 2.3,
+    'duracao_min' => 5,
+    'geometria' => [[-20.3155, -40.3128], [-20.3297, -40.2925]],
+], 3600);
+
 $viagens = [];
 foreach ($cookies as $chave => $arquivo) {
     $viagens[$chave] = pbIniciarViagem($base, $arquivo, $csrf[$chave]);
@@ -823,6 +840,17 @@ $restoTeste = (int) pbPdo()->query(
     "SELECT COUNT(*) FROM usuarios WHERE email LIKE 'planob_teste_%@etrip.invalid'"
 )->fetchColumn();
 pbOk($restoTeste === 0, 'dados de teste removidos do banco ao encerrar (nenhum DROP)');
+if ($rotaAnterior !== false) {
+    $stmt = pbPdo()->prepare(
+        'UPDATE cache_api SET resposta = ?, criado_em = ?, expira_em = ? WHERE chave_hash = ?'
+    );
+    $stmt->execute([
+        $rotaAnterior['resposta'], $rotaAnterior['criado_em'], $rotaAnterior['expira_em'], $hashRotaTeste,
+    ]);
+} else {
+    $stmt = pbPdo()->prepare('DELETE FROM cache_api WHERE chave_hash = ?');
+    $stmt->execute([$hashRotaTeste]);
+}
 $pid = (int) @file_get_contents($pidArquivo);
 if ($pid > 0) {
     exec('kill ' . $pid . ' 2>/dev/null');
