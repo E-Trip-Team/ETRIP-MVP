@@ -57,6 +57,17 @@
     line-height: 1.45;
 }
 
+.planob-folha .campo--autocomplete {
+    margin-bottom: 0;
+}
+
+.planob-folha .campo--autocomplete .campo-texto {
+    min-height: 48px;
+    padding: 10px 14px;
+    background: var(--superficie-2);
+    font-size: 16px;
+}
+
 .planob-chips {
     display: flex;
     flex-wrap: wrap;
@@ -92,29 +103,6 @@
     width: 100%;
     min-height: 48px;
     accent-color: var(--primaria);
-}
-
-.planob-campos {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.planob-campos label {
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--texto-secundario);
-}
-
-.planob-campos input {
-    min-height: 48px;
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--borda);
-    border-radius: 12px;
-    background: var(--superficie-2);
-    color: var(--texto);
-    font-size: 16px;
 }
 
 .planob-acoes {

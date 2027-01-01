@@ -24,6 +24,9 @@
     ];
     var timerCarregando = null;
     var ultimaTrocaCarregandoEm = 0;
+    var autocompleteLocal = null;
+    var cancelarPendenciaLocal = null;
+    var sequenciaLocal = 0;
 
     var estado = {
         viagemAtivaId: CFG.viagem_ativa_id || null,
@@ -35,6 +38,9 @@
         bateria: 0,
         lat: null,
         lon: null,
+        localNome: '',
+        localLat: null,
+        localLon: null,
         ultimoResultado: null,
         ultimaEntrada: null,
         passo: 1
@@ -54,9 +60,34 @@
     }
 
     function pontoValido(lat, lon) {
+        if (lat === null || lat === undefined || lon === null || lon === undefined) {
+            return false;
+        }
+        if (String(lat).trim() === '' || String(lon).trim() === '') {
+            return false;
+        }
         var a = Number(lat);
         var b = Number(lon);
         return isFinite(a) && isFinite(b) && a >= -90 && a <= 90 && b >= -180 && b <= 180;
+    }
+
+    function atualizarCamposLocal(nome, lat, lon) {
+        var campo = document.getElementById('planob-local');
+        var cLat = document.getElementById('planob-lat');
+        var cLon = document.getElementById('planob-lon');
+        if (campo && nome !== undefined && campo.value !== nome) {
+            campo.value = nome;
+        }
+        var validos = pontoValido(lat, lon);
+        if (cLat) {
+            cLat.value = validos ? Number(lat) : '';
+        }
+        if (cLon) {
+            cLon.value = validos ? Number(lon) : '';
+        }
+        estado.localNome = campo ? campo.value : (nome || '');
+        estado.localLat = validos ? Number(lat) : null;
+        estado.localLon = validos ? Number(lon) : null;
     }
 
     function retaKm(lat1, lon1, lat2, lon2) {
@@ -440,25 +471,291 @@
 
     function corpoPasso3() {
         estado.passo = 3;
+        var latAtual = pontoValido(estado.localLat, estado.localLon) ? estado.localLat : '';
+        var lonAtual = pontoValido(estado.localLat, estado.localLon) ? estado.localLon : '';
         return '<div class="planob-etapa">' +
             '<p class="planob-pergunta">Onde você está agora?</p>' +
-            '<p class="planob-ajuda">Use o GPS ou digite latitude e longitude. A posição é usada só neste pedido.</p>' +
+            '<p class="planob-ajuda">Use o GPS ou digite o local, cidade ou endereço. A posição é usada só neste pedido.</p>' +
             '<div class="planob-acoes">' +
             botaoHtml('Usar meu GPS', 'botao--primario', 'data-planob-gps') +
             '</div>' +
-            '<div class="planob-campos">' +
-            '<label for="planob-lat">Latitude (ex.: -20.3155)</label>' +
-            '<input type="number" step="any" id="planob-lat" inputmode="decimal" value="' +
-            (estado.lat === null ? '' : escapar(estado.lat)) + '">' +
-            '<label for="planob-lon">Longitude (ex.: -40.3128)</label>' +
-            '<input type="number" step="any" id="planob-lon" inputmode="decimal" value="' +
-            (estado.lon === null ? '' : escapar(estado.lon)) + '">' +
+            '<div class="campo campo--autocomplete">' +
+            '<label class="etiqueta" for="planob-local">Localização atual</label>' +
+            '<input class="campo-texto" type="text" id="planob-local" autocomplete="off" spellcheck="false" ' +
+            'role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="planob-local-sugestoes" ' +
+            'placeholder="Cidade, bairro ou endereço" value="' + escapar(estado.localNome || '') + '">' +
+            '<input type="hidden" id="planob-lat" value="' + escapar(latAtual) + '">' +
+            '<input type="hidden" id="planob-lon" value="' + escapar(lonAtual) + '">' +
+            '<div class="sugestoes" id="planob-local-sugestoes" role="listbox" hidden></div>' +
             '</div>' +
             '<p class="planob-erro" id="planob-erro" role="alert"></p>' +
             '<div class="planob-acoes">' +
             botaoHtml('Voltar', 'botao--secundario', 'data-planob-avancar="2"') +
             botaoHtml('Buscar alternativas', 'botao--primario', 'data-planob-enviar') +
             '</div></div>';
+    }
+
+    function cancelarAutocompleteLocal() {
+        if (autocompleteLocal) {
+            autocompleteLocal();
+            autocompleteLocal = null;
+        }
+    }
+
+    function configurarAutocompleteLocal() {
+        cancelarAutocompleteLocal();
+        var campo = document.getElementById('planob-local');
+        var lista = document.getElementById('planob-local-sugestoes');
+        if (!campo || !lista) {
+            return;
+        }
+        var temporizador = null;
+        var timerFechar = null;
+        var controle = null;
+        var sequencia = 0;
+        var resultados = [];
+        var toque = null;
+        var interagindoLista = false;
+        var ultimaSelecaoEm = 0;
+
+        function cancelarFechamento() {
+            if (timerFechar) {
+                clearTimeout(timerFechar);
+                timerFechar = null;
+            }
+        }
+
+        function fechar() {
+            cancelarFechamento();
+            resultados = [];
+            lista.innerHTML = '';
+            lista.hidden = true;
+            campo.setAttribute('aria-expanded', 'false');
+        }
+
+        function buscarCoordenadasLocal(nome, seq) {
+            fetch('/api/geocoding.php?modo=search&q=' + encodeURIComponent(nome))
+                .then(function (r) { return r.json(); })
+                .then(function (dados) {
+                    if (seq !== sequenciaLocal) {
+                        return;
+                    }
+                    var encontrados = Array.isArray(dados.resultados) ? dados.resultados : [];
+                    for (var i = 0; i < encontrados.length; i++) {
+                        var item = encontrados[i] || {};
+                        if (pontoValido(item.lat, item.lon)) {
+                            if (campo.value.trim() === nome) {
+                                atualizarCamposLocal(nome, item.lat, item.lon);
+                            }
+                            return;
+                        }
+                    }
+                }).catch(function () {
+                    /* sem coordenadas: o envio tenta a busca textual ao continuar */
+                });
+        }
+
+        function selecionar(indice) {
+            var item = resultados[Number(indice)];
+            if (!item) {
+                return;
+            }
+            var nome = String(item.nome || '').trim();
+            if (!nome) {
+                return;
+            }
+            ultimaSelecaoEm = Date.now();
+            sequencia++;
+            sequenciaLocal++;
+            if (temporizador) {
+                clearTimeout(temporizador);
+                temporizador = null;
+            }
+            if (controle) {
+                controle.abort();
+                controle = null;
+            }
+            fechar();
+            if (document.activeElement === campo) {
+                campo.blur();
+            }
+            if (pontoValido(item.lat, item.lon)) {
+                atualizarCamposLocal(nome, item.lat, item.lon);
+            } else {
+                atualizarCamposLocal(nome, null, null);
+                buscarCoordenadasLocal(nome, sequenciaLocal);
+            }
+        }
+
+        function itemDoEvento(evento) {
+            var alvo = evento.target;
+            if (!alvo || !alvo.closest) {
+                return null;
+            }
+            var botao = alvo.closest('button[data-indice]');
+            return botao && lista.contains(botao) ? botao : null;
+        }
+
+        function aoSoltar(evento) {
+            if (!toque || (evento.pointerId !== undefined && evento.pointerId !== toque.id)) {
+                return;
+            }
+            var pendente = toque;
+            toque = null;
+            interagindoLista = false;
+            if (Math.abs(evento.clientX - pendente.x) <= 10 &&
+                Math.abs(evento.clientY - pendente.y) <= 10) {
+                selecionar(pendente.indice);
+            }
+        }
+
+        function aoCancelarToque() {
+            toque = null;
+            interagindoLista = false;
+        }
+
+        campo.addEventListener('input', function () {
+            sequenciaLocal++;
+            sequencia++;
+            if (controle) {
+                controle.abort();
+                controle = null;
+            }
+            if (temporizador) {
+                clearTimeout(temporizador);
+                temporizador = null;
+            }
+            atualizarCamposLocal(campo.value, null, null);
+            fechar();
+            var texto = campo.value.trim();
+            if (texto.length < 3) {
+                return;
+            }
+            temporizador = setTimeout(function () {
+                temporizador = null;
+                var pedidoSeq = ++sequencia;
+                controle = new AbortController();
+                fetch('/api/geocoding.php?modo=autocomplete&q=' + encodeURIComponent(texto), {
+                    signal: controle.signal
+                }).then(function (r) { return r.json(); }).then(function (dados) {
+                    if (pedidoSeq !== sequencia || campo.value.trim() !== texto ||
+                        document.activeElement !== campo || interagindoLista) {
+                        return;
+                    }
+                    resultados = Array.isArray(dados.resultados) ? dados.resultados : [];
+                    if (!resultados.length) {
+                        fechar();
+                        return;
+                    }
+                    lista.innerHTML = resultados.map(function (item, indice) {
+                        return '<button type="button" role="option" data-indice="' + indice + '">' +
+                            escapar(item && item.nome ? item.nome : 'Local') + '</button>';
+                    }).join('');
+                    lista.hidden = false;
+                    campo.setAttribute('aria-expanded', 'true');
+                }).catch(function (e) {
+                    if (e && e.name === 'AbortError') {
+                        return;
+                    }
+                    if (pedidoSeq === sequencia && campo.value.trim() === texto) {
+                        fechar();
+                    }
+                });
+            }, 250);
+        });
+
+        campo.addEventListener('keydown', function (evento) {
+            if (evento.key === 'Escape' && !lista.hidden) {
+                evento.preventDefault();
+                fechar();
+                return;
+            }
+            if (evento.key === 'ArrowDown' && !lista.hidden) {
+                var primeiro = lista.querySelector('button[data-indice]');
+                if (primeiro) {
+                    evento.preventDefault();
+                    primeiro.focus();
+                }
+            }
+        });
+
+        lista.addEventListener('pointerdown', function (evento) {
+            if (evento.button !== undefined && evento.button !== 0) {
+                return;
+            }
+            var botao = itemDoEvento(evento);
+            if (!botao) {
+                return;
+            }
+            cancelarFechamento();
+            interagindoLista = true;
+            toque = {
+                id: evento.pointerId,
+                x: evento.clientX,
+                y: evento.clientY,
+                indice: botao.getAttribute('data-indice')
+            };
+            evento.preventDefault();
+        }, { passive: false });
+
+        lista.addEventListener('focusin', cancelarFechamento);
+
+        lista.addEventListener('click', function (evento) {
+            var botao = itemDoEvento(evento);
+            if (!botao || Date.now() - ultimaSelecaoEm < 400) {
+                return;
+            }
+            evento.preventDefault();
+            selecionar(botao.getAttribute('data-indice'));
+        });
+
+        campo.addEventListener('blur', function () {
+            cancelarFechamento();
+            timerFechar = setTimeout(function () {
+                timerFechar = null;
+                if (document.activeElement !== campo) {
+                    fechar();
+                }
+            }, 450);
+        });
+
+        window.addEventListener('pointerup', aoSoltar);
+        window.addEventListener('pointercancel', aoCancelarToque);
+
+        function cancelarPendencia() {
+            sequencia++;
+            if (temporizador) {
+                clearTimeout(temporizador);
+                temporizador = null;
+            }
+            if (controle) {
+                controle.abort();
+                controle = null;
+            }
+            fechar();
+        }
+
+        cancelarPendenciaLocal = cancelarPendencia;
+
+        autocompleteLocal = function () {
+            if (temporizador) {
+                clearTimeout(temporizador);
+                temporizador = null;
+            }
+            if (timerFechar) {
+                clearTimeout(timerFechar);
+                timerFechar = null;
+            }
+            if (controle) {
+                controle.abort();
+                controle = null;
+            }
+            if (cancelarPendenciaLocal === cancelarPendencia) {
+                cancelarPendenciaLocal = null;
+            }
+            window.removeEventListener('pointerup', aoSoltar);
+            window.removeEventListener('pointercancel', aoCancelarToque);
+        };
     }
 
     function pontosAnimadosHtml() {
@@ -522,9 +819,13 @@
 
     function renderizar(html) {
         pararTimerCarregando();
+        cancelarAutocompleteLocal();
         var corpo = document.getElementById('planob-corpo');
         if (corpo) {
             corpo.innerHTML = html;
+        }
+        if (estado.passo === 3 && document.getElementById('planob-local')) {
+            configurarAutocompleteLocal();
         }
     }
 
@@ -596,11 +897,71 @@
         return dados;
     }
 
+    async function resolverLocalizacaoAtual() {
+        var campo = document.getElementById('planob-local');
+        if (!campo && pontoValido(estado.lat, estado.lon)) {
+            return { nome: estado.localNome, lat: Number(estado.lat), lon: Number(estado.lon) };
+        }
+        var texto = campo ? campo.value.trim() : '';
+        var cLat = Number((document.getElementById('planob-lat') || {}).value);
+        var cLon = Number((document.getElementById('planob-lon') || {}).value);
+        if (texto !== '' && pontoValido(cLat, cLon)) {
+            estado.localNome = texto;
+            return { nome: texto, lat: cLat, lon: cLon };
+        }
+        if (!texto) {
+            throw new Error('Digite o local, cidade ou endereço, ou use o GPS.');
+        }
+        if (texto.length < 3) {
+            throw new Error('Digite ao menos 3 caracteres para o local ou use o GPS.');
+        }
+        var resposta;
+        try {
+            resposta = await fetch('/api/geocoding.php?modo=search&q=' + encodeURIComponent(texto));
+        } catch (e) {
+            throw new Error('Não foi possível buscar o local agora. Verifique a conexão e tente novamente.');
+        }
+        var dados = await resposta.json().catch(function () { return {}; });
+        if (!resposta.ok || dados.erro) {
+            throw new Error(dados.erro || 'Não foi possível encontrar esse local agora. Tente novamente.');
+        }
+        var resultados = Array.isArray(dados.resultados) ? dados.resultados : [];
+        for (var i = 0; i < resultados.length; i++) {
+            var item = resultados[i] || {};
+            if (pontoValido(item.lat, item.lon)) {
+                var nome = String(item.nome || texto).trim() || texto;
+                atualizarCamposLocal(nome, item.lat, item.lon);
+                return { nome: nome, lat: Number(item.lat), lon: Number(item.lon) };
+            }
+        }
+        throw new Error(dados.aviso || 'Não encontramos esse local. Tente outro endereço.');
+    }
+
     async function enviarPedido() {
-        var lat = Number((document.getElementById('planob-lat') || {}).value);
-        var lon = Number((document.getElementById('planob-lon') || {}).value);
+        var botao = document.querySelector('[data-planob-enviar]');
+        if (botao && botao.disabled) {
+            return;
+        }
+        if (botao) {
+            botao.disabled = true;
+        }
+        var localResolvido;
+        try {
+            localResolvido = await resolverLocalizacaoAtual();
+        } catch (erro) {
+            if (botao) {
+                botao.disabled = false;
+            }
+            mostrarErro(erro.message);
+            return;
+        }
+        var lat = Number(localResolvido.lat);
+        var lon = Number(localResolvido.lon);
         if (!pontoValido(lat, lon)) {
-            mostrarErro('Informe latitude entre -90 e 90 e longitude entre -180 e 180, ou use o GPS.');
+            if (botao) {
+                botao.disabled = false;
+            }
+            mostrarErro('Não foi possível localizar esse endereço. Tente outro local ou use o GPS.');
             return;
         }
         estado.lat = lat;
@@ -623,8 +984,8 @@
         } catch (erro) {
             await finalizarCarregando();
             if (erro instanceof TypeError || !navigator.onLine) {
-                var local = nivel1Offline(entrada);
-                estado.ultimoResultado = Object.assign({ nivel_texto: 'Nível 1 · posto reserva (offline)' }, local);
+                var resultadoLocal = nivel1Offline(entrada);
+                estado.ultimoResultado = Object.assign({ nivel_texto: 'Nível 1 · posto reserva (offline)' }, resultadoLocal);
                 renderizar(corpoResultado(estado.ultimoResultado));
                 return;
             }
@@ -718,23 +1079,53 @@
 
     function localizar() {
         if (!navigator.geolocation) {
-            mostrarErro('GPS indisponível neste aparelho. Digite latitude e longitude.');
+            mostrarErro('GPS indisponível neste aparelho. Digite o local ou endereço.');
             return;
         }
         var area = document.getElementById('planob-erro');
         if (area) {
             area.textContent = 'Obtendo localização...';
         }
+        if (cancelarPendenciaLocal) {
+            cancelarPendenciaLocal();
+        } else {
+            var lista = document.getElementById('planob-local-sugestoes');
+            if (lista) {
+                lista.innerHTML = '';
+                lista.hidden = true;
+            }
+        }
         navigator.geolocation.getCurrentPosition(function (pos) {
-            var lat = pos.coords.latitude;
-            var lon = pos.coords.longitude;
-            var cLat = document.getElementById('planob-lat');
-            var cLon = document.getElementById('planob-lon');
-            if (cLat) { cLat.value = lat; }
-            if (cLon) { cLon.value = lon; }
-            if (area) { area.textContent = ''; }
+            var lat = Number(pos.coords.latitude);
+            var lon = Number(pos.coords.longitude);
+            if (!pontoValido(lat, lon)) {
+                mostrarErro('Não foi possível obter uma localização válida. Digite o local ou endereço.');
+                return;
+            }
+            var seq = ++sequenciaLocal;
+            atualizarCamposLocal('Minha localização', lat, lon);
+            if (area) {
+                area.textContent = '';
+            }
+            fetch('/api/geocoding.php?modo=reverse&lat=' + encodeURIComponent(lat) +
+                '&lon=' + encodeURIComponent(lon)).then(function (r) {
+                return r.json();
+            }).then(function (dados) {
+                if (seq !== sequenciaLocal) {
+                    return;
+                }
+                var primeiro = (dados && Array.isArray(dados.resultados) ? dados.resultados[0] : null) || {};
+                var nome = String(primeiro.nome || '').trim() || 'Minha localização';
+                var campo = document.getElementById('planob-local');
+                if (campo) {
+                    campo.value = nome;
+                }
+                estado.localNome = nome;
+            }).catch(function () {
+                /* mantém "Minha localização" com as coordenadas do GPS */
+            });
         }, function () {
-            mostrarErro('Não foi possível usar o GPS. Digite latitude e longitude manualmente.');
+            mostrarErro('Não foi possível usar o GPS. Digite o local ou endereço.');
         }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
     }
 
